@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Code Review Assistant</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0a0f;
+      --surface: #111118;
+      --surface2: #1a1a26;
+      --border: #2a2a3d;
+      --accent: #7c6cfc;
+      --accent2: #fc6c8f;
+      --accent3: #6cfcb8;
+      --text: #e8e8f0;
+      --muted: #6b6b88;
+      --high: #fc6c6c;
+      --med: #fcb86c;
+      --low: #6cfcb8;
+      --good: #6cfcb8;
+      --bad: #fc6c6c;
+      --mono: 'JetBrains Mono', monospace;
+      --sans: 'Syne', sans-serif;
+      --radius: 12px;
+      --glow: 0 0 30px rgba(124, 108, 252, 0.15);
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Animated background grid */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(124,108,252,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(124,108,252,0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 0 24px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ── HEADER ── */
+    header {
+      padding: 40px 0 32px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 40px;
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .logo {
+      width: 48px; height: 48px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px;
+      flex-shrink: 0;
+      box-shadow: var(--glow);
+    }
+
+    .header-text h1 {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      background: linear-gradient(90deg, var(--text), var(--accent));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .header-text p {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 2px;
+      font-family: var(--mono);
+    }
+
+    .badge {
+      margin-left: auto;
+      background: rgba(124,108,252,0.12);
+      border: 1px solid rgba(124,108,252,0.3);
+      color: var(--accent);
+      padding: 6px 14px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-family: var(--mono);
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+
+    /* ── EDITOR PANEL ── */
+    .editor-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 24px;
+      box-shadow: var(--glow);
+    }
+
+    .editor-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface2);
+    }
+
+    .dots {
+      display: flex; gap: 6px;
+    }
+    .dot {
+      width: 12px; height: 12px;
+      border-radius: 50%;
+    }
+    .dot:nth-child(1) { background: #fc6c6c; }
+    .dot:nth-child(2) { background: #fcb86c; }
+    .dot:nth-child(3) { background: #6cfcb8; }
+
+    .editor-label {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .lang-tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent);
+      background: rgba(124,108,252,0.1);
+      border: 1px solid rgba(124,108,252,0.2);
+      padding: 2px 10px;
+      border-radius: 6px;
+    }
+
+    textarea#codeInput {
+      width: 100%;
+      min-height: 280px;
+      background: transparent;
+      border: none;
+      outline: none;
+      resize: vertical;
+      font-family: var(--mono);
+      font-size: 14px;
+      line-height: 1.7;
+      color: var(--text);
+      padding: 20px;
+      tab-size: 2;
+    }
+
+    textarea#codeInput::placeholder {
+      color: var(--muted);
+      opacity: 0.6;
+    }
+
+    .editor-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      border-top: 1px solid var(--border);
+      background: var(--surface2);
+    }
+
+    .char-count {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* ── BUTTON ── */
+    .btn-review {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(135deg, var(--accent), #5a4de0);
+      color: #fff;
+      border: none;
+      padding: 12px 28px;
+      border-radius: 10px;
+      font-family: var(--sans);
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+      box-shadow: 0 4px 20px rgba(124,108,252,0.35);
+      letter-spacing: 0.3px;
+    }
+
+    .btn-review:hover { transform: translateY(-2px); box-shadow: 0 6px 28px rgba(124,108,252,0.5); }
+    .btn-review:active { transform: translateY(0); }
+    .btn-review:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .btn-icon { font-size: 18px; }
+
+    /* ── LOADING ── */
+    #loading {
+      display: none;
+      text-align: center;
+      padding: 60px 0;
+    }
+
+    .spinner {
+      width: 48px; height: 48px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 16px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #loading p {
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+
+    /* ── ERROR ── */
+    #error {
+      display: none;
+      background: rgba(252,108,108,0.08);
+      border: 1px solid rgba(252,108,108,0.25);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      color: var(--high);
+      font-family: var(--mono);
+      font-size: 13px;
+      margin-bottom: 24px;
+    }
+
+    /* ── RESULTS ── */
+    #results { display: none; }
+
+    /* Score + Summary row */
+    .overview-row {
+      display: grid;
+      grid-template-columns: 180px 1fr;
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+
+    .score-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 16px;
+      box-shadow: var(--glow);
+    }
+
+    .score-label {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 8px;
+    }
+
+    .score-value {
+      font-size: 64px;
+      font-weight: 800;
+      line-height: 1;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .score-lang {
+      margin-top: 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--accent3);
+      background: rgba(108,252,184,0.08);
+      border: 1px solid rgba(108,252,184,0.2);
+      padding: 3px 12px;
+      border-radius: 99px;
+    }
+
+    .summary-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+    }
+
+    .summary-card h3 {
+      font-size: 12px;
+      font-family: var(--mono);
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 12px;
+    }
+
+    .summary-card p {
+      font-size: 15px;
+      line-height: 1.7;
+      color: var(--text);
+    }
+
+    /* Section cards */
+    .section-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+
+    .section-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-icon {
+      font-size: 18px;
+    }
+
+    .count-badge {
+      margin-left: auto;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 10px;
+      border-radius: 99px;
+    }
+
+    /* Bugs */
+    .bug-item {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 10px;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 12px;
+      align-items: start;
+    }
+
+    .bug-line {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    .bug-issue { font-size: 14px; line-height: 1.5; color: var(--text); }
+
+    .severity {
+      font-size: 11px;
+      font-family: var(--mono);
+      font-weight: 600;
+      padding: 2px 10px;
+      border-radius: 99px;
+      white-space: nowrap;
+    }
+    .severity.high { background: rgba(252,108,108,0.12); color: var(--high); border: 1px solid rgba(252,108,108,0.25); }
+    .severity.medium { background: rgba(252,184,108,0.12); color: var(--med); border: 1px solid rgba(252,184,108,0.25); }
+    .severity.low { background: rgba(108,252,184,0.12); color: var(--low); border: 1px solid rgba(108,252,184,0.25); }
+
+    /* Refactoring */
+    .refactor-item {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+
+    .refactor-title {
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    .refactor-desc {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 14px;
+      line-height: 1.5;
+    }
+
+    .code-diff {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .diff-block { border-radius: 8px; overflow: hidden; }
+
+    .diff-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 5px 12px;
+      letter-spacing: 0.8px;
+    }
+
+    .diff-label.before { background: rgba(252,108,108,0.15); color: var(--high); }
+    .diff-label.after  { background: rgba(108,252,184,0.15); color: var(--good); }
+
+    .diff-code {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 12px;
+      background: var(--bg);
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.6;
+      min-height: 60px;
+    }
+
+    /* Documentation */
+    .doc-overview {
+      font-size: 14px;
+      line-height: 1.7;
+      color: var(--text);
+      margin-bottom: 18px;
+      padding: 14px 16px;
+      background: var(--surface2);
+      border-radius: 10px;
+      border-left: 3px solid var(--accent);
+    }
+
+    .fn-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+
+    .fn-table th {
+      text-align: left;
+      font-family: var(--mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      padding: 8px 12px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .fn-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+      vertical-align: top;
+    }
+
+    .fn-table td:first-child {
+      font-family: var(--mono);
+      color: var(--accent);
+      font-size: 12px;
+    }
+
+    .fn-table tr:last-child td { border-bottom: none; }
+
+    .usage-block {
+      font-family: var(--mono);
+      font-size: 13px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      color: var(--accent3);
+      white-space: pre-wrap;
+      line-height: 1.6;
+    }
+
+    /* Best Practices */
+    .practice-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .practice-item:last-child { border-bottom: none; }
+
+    .practice-icon { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+
+    /* Empty state */
+    .empty {
+      text-align: center;
+      padding: 24px;
+      color: var(--muted);
+      font-size: 13px;
+      font-family: var(--mono);
+    }
+
+    /* Responsive */
+    @media (max-width: 700px) {
+      .overview-row { grid-template-columns: 1fr; }
+      .code-diff { grid-template-columns: 1fr; }
+      .bug-item { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <header>
+      <div class="header-inner">
+        <div class="logo">🤖</div>
+        <div class="header-text">
+          <h1>AI Code Review Assistant</h1>
+          <p>Powered by Claude API · Bugs · Refactoring · Docs</p>
+        </div>
+        <div class="badge">GenAI</div>
+      </div>
+    </header>
+
+    <!-- Editor -->
+    <div class="editor-panel">
+      <div class="editor-topbar">
+        <div class="dots">
+          <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+        </div>
+        <span class="editor-label">paste your code here</span>
+        <span class="lang-tag" id="langTag">auto-detect</span>
+      </div>
+      <textarea id="codeInput" spellcheck="false" placeholder="// Paste any code here — JavaScript, Python, Java, C++, and more...
+// Claude will review it for bugs, suggest refactors, and generate docs.
+
+function example(arr) {
+  for (var i = 0; i <= arr.length; i++) {
+    console.log(arr[i])
+  }
+}"></textarea>
+      <div class="editor-footer">
+        <span class="char-count" id="charCount">0 characters</span>
+        <button class="btn-review" id="reviewBtn" onclick="reviewCode()">
+          <span class="btn-icon">⚡</span> Review Code
+        </button>
+      </div>
+    </div>
+
+    <!-- Error -->
+    <div id="error"></div>
+
+    <!-- Loading -->
+    <div id="loading">
+      <div class="spinner"></div>
+      <p>Analyzing your code with Claude...</p>
+    </div>
+
+    <!-- Results -->
+    <div id="results">
+
+      <!-- Overview Row -->
+      <div class="overview-row">
+        <div class="score-card">
+          <div class="score-label">Code Score</div>
+          <div class="score-value" id="scoreValue">—</div>
+          <div class="score-lang" id="scoreLang">—</div>
+        </div>
+        <div class="summary-card">
+          <h3>📋 Summary</h3>
+          <p id="summaryText"></p>
+        </div>
+      </div>
+
+      <!-- Bugs -->
+      <div class="section-card">
+        <div class="section-title">
+          <span class="section-icon">🐛</span> Bugs & Issues
+          <span class="count-badge" id="bugsCount">0</span>
+        </div>
+        <div id="bugsList"></div>
+      </div>
+
+      <!-- Refactoring -->
+      <div class="section-card">
+        <div class="section-title">
+          <span class="section-icon">🔧</span> Refactoring Suggestions
+          <span class="count-badge" id="refactorCount">0</span>
+        </div>
+        <div id="refactorList"></div>
+      </div>
+
+      <!-- Documentation -->
+      <div class="section-card">
+        <div class="section-title">
+          <span class="section-icon">📚</span> Auto-Generated Documentation
+        </div>
+        <div class="doc-overview" id="docOverview"></div>
+        <table class="fn-table" id="fnTable">
+          <thead>
+            <tr>
+              <th>Function</th><th>Purpose</th><th>Params</th><th>Returns</th>
+            </tr>
+          </thead>
+          <tbody id="fnBody"></tbody>
+        </table>
+        <div style="margin-top:14px">
+          <div class="section-title" style="font-size:12px;font-family:var(--mono);color:var(--muted);border:none;padding:0;margin-bottom:8px;">USAGE EXAMPLE</div>
+          <div class="usage-block" id="usageBlock"></div>
+        </div>
+      </div>
+
+      <!-- Best Practices -->
+      <div class="section-card">
+        <div class="section-title">
+          <span class="section-icon">✅</span> Best Practices
+        </div>
+        <div id="practicesList"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    const textarea = document.getElementById('codeInput');
+    const charCount = document.getElementById('charCount');
+
+    textarea.addEventListener('input', () => {
+      charCount.textContent = textarea.value.length + ' characters';
+    });
+
+    async function reviewCode() {
+      const code = textarea.value.trim();
+      if (!code) {
+        showError('Please paste some code first.');
+        return;
+      }
+
+      const btn = document.getElementById('reviewBtn');
+      const loading = document.getElementById('loading');
+      const results = document.getElementById('results');
+      const errorDiv = document.getElementById('error');
+
+      btn.disabled = true;
+      btn.innerHTML = '<span class="btn-icon">⏳</span> Reviewing...';
+      loading.style.display = 'block';
+      results.style.display = 'none';
+      errorDiv.style.display = 'none';
+
+      try {
+        const res = await fetch('/api/review', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code })
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Something went wrong');
+
+        renderResults(data);
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<span class="btn-icon">⚡</span> Review Code';
+        loading.style.display = 'none';
+      }
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('error');
+      el.textContent = '⚠ ' + msg;
+      el.style.display = 'block';
+      document.getElementById('loading').style.display = 'none';
+    }
+
+    function renderResults(data) {
+      // Score
+      document.getElementById('scoreValue').textContent = data.score ?? '—';
+      document.getElementById('scoreLang').textContent = data.language || 'Unknown';
+      document.getElementById('langTag').textContent = data.language || 'detected';
+      document.getElementById('summaryText').textContent = data.summary || '';
+
+      // Bugs
+      const bugsList = document.getElementById('bugsList');
+      const bugs = data.bugs || [];
+      document.getElementById('bugsCount').textContent = bugs.length;
+      if (bugs.length === 0) {
+        bugsList.innerHTML = '<div class="empty">✅ No bugs found — clean code!</div>';
+      } else {
+        bugsList.innerHTML = bugs.map(b => `
+          <div class="bug-item">
+            <span class="bug-line">L${b.line}</span>
+            <span class="bug-issue">${b.issue}</span>
+            <span class="severity ${b.severity?.toLowerCase()}">${b.severity}</span>
+          </div>
+        `).join('');
+      }
+
+      // Refactoring
+      const refactorList = document.getElementById('refactorList');
+      const refactors = data.refactoring || [];
+      document.getElementById('refactorCount').textContent = refactors.length;
+      if (refactors.length === 0) {
+        refactorList.innerHTML = '<div class="empty">✨ Code looks clean, no major refactoring needed.</div>';
+      } else {
+        refactorList.innerHTML = refactors.map(r => `
+          <div class="refactor-item">
+            <div class="refactor-title">${r.title}</div>
+            <div class="refactor-desc">${r.description}</div>
+            <div class="code-diff">
+              <div class="diff-block">
+                <div class="diff-label before">BEFORE</div>
+                <div class="diff-code">${escHtml(r.before || '')}</div>
+              </div>
+              <div class="diff-block">
+                <div class="diff-label after">AFTER</div>
+                <div class="diff-code">${escHtml(r.after || '')}</div>
+              </div>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // Documentation
+      const doc = data.documentation || {};
+      document.getElementById('docOverview').textContent = doc.overview || '';
+      const fnBody = document.getElementById('fnBody');
+      const fns = doc.functions || [];
+      if (fns.length === 0) {
+        document.getElementById('fnTable').style.display = 'none';
+      } else {
+        document.getElementById('fnTable').style.display = '';
+        fnBody.innerHTML = fns.map(f => `
+          <tr>
+            <td>${escHtml(f.name || '')}</td>
+            <td>${escHtml(f.purpose || '')}</td>
+            <td>${escHtml(f.params || 'none')}</td>
+            <td>${escHtml(f.returns || 'void')}</td>
+          </tr>
+        `).join('');
+      }
+      document.getElementById('usageBlock').textContent = doc.usage || '';
+
+      // Best practices
+      const practicesList = document.getElementById('practicesList');
+      const practices = data.bestPractices || [];
+      if (practices.length === 0) {
+        practicesList.innerHTML = '<div class="empty">No observations.</div>';
+      } else {
+        practicesList.innerHTML = practices.map(p => `
+          <div class="practice-item">
+            <span class="practice-icon">${p.status === 'good' ? '✅' : '❌'}</span>
+            <span>${p.message}</span>
+          </div>
+        `).join('');
+      }
+
+      document.getElementById('results').style.display = 'block';
+      document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function escHtml(str) {
+      return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+  </script>
+</body>
+</html>
